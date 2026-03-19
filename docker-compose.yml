@@ -1,0 +1,110 @@
+version: "3.8"
+
+# MongoDB Sharded Cluster
+# Топология:
+#   - Config Server replica set (1 узел для dev)
+#   - 3 шарда (каждый — replica set из 1 узла для dev)
+#   - 1 mongos router
+
+networks:
+  mongo-net:
+    driver: bridge
+
+services:
+
+  # ─── CONFIG SERVER ───────────────────────────────────────────────────────────
+  configsvr:
+    image: mongo:7.0
+    container_name: configsvr
+    command: mongod --configsvr --replSet configReplSet --port 27019 --bind_ip_all
+    ports:
+      - "27019:27019"
+    networks:
+      - mongo-net
+    volumes:
+      - configsvr_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27019", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ─── SHARD 1 ─────────────────────────────────────────────────────────────────
+  shard1:
+    image: mongo:7.0
+    container_name: shard1
+    command: mongod --shardsvr --replSet shard1ReplSet --port 27018 --bind_ip_all
+    ports:
+      - "27021:27018"
+    networks:
+      - mongo-net
+    volumes:
+      - shard1_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27018", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ─── SHARD 2 ─────────────────────────────────────────────────────────────────
+  shard2:
+    image: mongo:7.0
+    container_name: shard2
+    command: mongod --shardsvr --replSet shard2ReplSet --port 27018 --bind_ip_all
+    ports:
+      - "27022:27018"
+    networks:
+      - mongo-net
+    volumes:
+      - shard2_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27018", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ─── SHARD 3 ─────────────────────────────────────────────────────────────────
+  shard3:
+    image: mongo:7.0
+    container_name: shard3
+    command: mongod --shardsvr --replSet shard3ReplSet --port 27018 --bind_ip_all
+    ports:
+      - "27023:27018"
+    networks:
+      - mongo-net
+    volumes:
+      - shard3_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27018", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ─── MONGOS ROUTER ───────────────────────────────────────────────────────────
+  mongos:
+    image: mongo:7.0
+    container_name: mongos
+    command: >
+      mongos
+      --configdb configReplSet/configsvr:27019
+      --port 27017
+      --bind_ip_all
+    ports:
+      - "27017:27017"
+    networks:
+      - mongo-net
+    depends_on:
+      configsvr:
+        condition: service_healthy
+      shard1:
+        condition: service_healthy
+      shard2:
+        condition: service_healthy
+      shard3:
+        condition: service_healthy
+
+volumes:
+  configsvr_data:
+  shard1_data:
+  shard2_data:
+  shard3_data:
